@@ -78,12 +78,10 @@ Publishing a stable release moves the major tag to that release commit. See [REL
     └── workflows/
         ├── test.yml             # builds, lints, and tests every package
         ├── check-dist.yml       # verifies committed dist/ matches source
-        ├── codeql-analysis.yml  # CodeQL security scanning across the repo
-        ├── test-demo.yml        # live up/down integration test (github.com, local paths)
-        ├── test-release.yml     # live up/down integration test (published veertuinc/anka-actions/* tags)
-        ├── test-enterprise.yml  # live up/down integration test (GitHub Enterprise Server)
         └── update-major-tag.yml # moves the major tag (for example v2) when a release is published
 ```
+
+Live end-to-end integration tests (provisioning an Anka Build Cloud Controller and Apple Silicon node via Buzyform, executing `up`/`down`, and running a GitHub Actions job on the ephemeral self-hosted runner) run in Jenkins from the private `veertuinc/anka-actions-wrapper` repository.
 
 ## Development
 

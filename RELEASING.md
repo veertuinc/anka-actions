@@ -43,13 +43,10 @@ A version-only edit does not change action source. Commit the files the script w
 1. Start from the `edge` commit that users should run.
 2. Set the package version to the release number. Commit that change on `edge`.
 3. Wait until `build-test / build` and `Check dist/ / check-dist` are green on that commit.
-4. Create a GitHub Release for that commit.
-5. Set the tag to `vMAJOR.MINOR.PATCH`. Example: `v2.0.1`.
-6. Publish it as a full release. Leave the pre-release box clear.
+4. Run the Jenkins integration suite in `veertuinc/anka-actions-wrapper` (`edge`) against that commit (either test-only first, or with `PUBLISH_RELEASE=true` to publish directly after tests pass).
+5. If publishing manually instead of via Jenkins `PUBLISH_RELEASE=true`, create a GitHub Release for that commit, set the tag to `vMAJOR.MINOR.PATCH` (example: `v2.0.1`), and publish it as a full release with the pre-release box clear.
 
-`test-demo` and `test-enterprise` run on pull requests. They do not run again on the `edge` push. They must be green on the pull request that merged.
-
-Publishing a release starts `.github/workflows/update-major-tag.yml` and `.github/workflows/test-release.yml`.
+Publishing a full release starts `.github/workflows/update-major-tag.yml`.
 
 ## Major version tag
 
@@ -75,7 +72,7 @@ The workflow does not run for a prerelease. The release tag must be `vMAJOR.MINO
 
 Default branch: `edge`.
 
-There is no Jenkins job for this repository. Build, test, and release run in GitHub Actions. Do not trigger Jenkins. Do not invent a job name.
+Unit tests, `Check dist/`, and major-tag updates run in GitHub Actions. Live end-to-end integration tests (Buzyform controller + Apple Silicon node + ephemeral GitHub Actions runner) and optional release publishing run in Jenkins via the private `veertuinc/anka-actions-wrapper` repository (`edge` branch).
 
 ### Next security tag
 
@@ -95,22 +92,19 @@ Add one to the patch number. On 2026-11-09 the latest tag is `v2.0.0`, so the ne
    - `build-test / build`
    - `Check dist/ / check-dist`
 4. `CodeQL / Analyze` also runs on the push to `edge`. If that run is red, stop.
-5. `test-demo` and `test-enterprise` are pull-request checks. Confirm they passed on the pull request that merged the fix. Do not wait for them on the `edge` commit.
+5. Confirm the live Jenkins integration test in `veertuinc/anka-actions-wrapper` passes for that commit (or run it with `PUBLISH_RELEASE=true` and `RELEASE_VERSION=X.Y.Z` to test and publish in one run).
 6. If a required check fails, stop. Do not publish.
 
 ### Publish
 
-1. Create a full GitHub Release on that commit. Tag `vX.Y.Z`. Leave the pre-release box clear. Use the commit SHA as the target, not the branch name `edge`, so a later push cannot move the release.
+1. Either run the Jenkins job from `veertuinc/anka-actions-wrapper` with `PUBLISH_RELEASE=true` (and optional `RELEASE_VERSION=X.Y.Z`), or create a full GitHub Release on that commit manually. Tag `vX.Y.Z`. Leave the pre-release box clear. Use the commit SHA as the target, not the branch name `edge`, so a later push cannot move the release.
 2. Release notes list each security fix (GHSA or CVE, and the package). Do not add a CHANGELOG file.
-3. Command shape:
+3. Manual command shape:
 
 ```bash
 gh release create vX.Y.Z --target <commit-sha> --title vX.Y.Z --notes "<security fixes>"
 ```
 
 4. Wait for workflow `Update major version tag` (`.github/workflows/update-major-tag.yml`), job `Move major version tag`. Confirm lightweight tag `vMAJOR` points at `<commit-sha>`. If the workflow did not run, stop. Do not move the tag.
-5. Workflow `test-release` starts on the same publish. It checks out tag `vX.Y.Z` and runs `up` and `down` from that commit. It does not pin `@v2.0.0`.
-6. `test-release` uses repo secrets `VEERTU_GITHUB_SERVICE_USER_PAT`, `CONTROLLER_URL`, `CONTROLLER_VEERTU_COM_CERT`, and `CONTROLLER_VEERTU_COM_KEY`. Those secrets are set. Do not print them. The inside-VM job uses the self-hosted runner that `up` registers.
-7. If `test-release` fails, report the run URL. Do not publish a second release to retry it. Do not delete the tag.
 
 Do not create a `release/vX.Y.Z` branch. The old branch `release/v2.0.0` is not the release path.
