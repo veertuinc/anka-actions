@@ -105,3 +105,47 @@ test('parse gh-base-url throws', async () => {
   })
   expect(parseParams()).rejects.toThrow('gh-base-urls must include /api/v3')
 })
+
+function mockMinimalDownInputs(
+  inputOverrides: Record<string, string> = {}
+): void {
+  const defaults: Record<string, string> = {
+    'gh-owner': 'veertuinc',
+    'gh-repository': 'veertuinc/anka-actions-wrapper',
+    'gh-base-url': 'https://api.github.com',
+    'gh-pat': 'ghp_test',
+    'action-id': 'action-uuid-1',
+    'controller-url': 'http://controller.local',
+    'controller-http-poll-delay': '5',
+    'job-ttl': '300',
+    ...inputOverrides
+  }
+  mockedGetBooleanInput.mockImplementation(() => false)
+  mockedGetInput.mockImplementation((name: string) => defaults[name] ?? '')
+}
+
+test('accepts job-ttl of 0', async () => {
+  mockMinimalDownInputs({'job-ttl': '0'})
+  const params = await parseParams()
+  expect(params.hardTimeout).toEqual(0)
+})
+
+test('strips gh-owner prefix from gh-repository', async () => {
+  mockMinimalDownInputs({
+    'gh-owner': 'veertuinc',
+    'gh-repository': 'veertuinc/anka-actions-wrapper'
+  })
+  const params = await parseParams()
+  expect(params.ghOwner).toEqual('veertuinc')
+  expect(params.ghRepo).toEqual('anka-actions-wrapper')
+})
+
+test('leaves omitted optional cert inputs unset', async () => {
+  mockMinimalDownInputs()
+  const params = await parseParams()
+  expect(params).not.toHaveProperty('httpsAgentCa')
+  expect(params).not.toHaveProperty('httpsAgentCert')
+  expect(params).not.toHaveProperty('httpsAgentKey')
+  expect(params).not.toHaveProperty('httpsAgentPassphrase')
+  expect(params).not.toHaveProperty('httpsAgentSkipCertVerify')
+})

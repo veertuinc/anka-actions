@@ -1,7 +1,7 @@
 import * as core from '@actions/core'
 import {logDebug, logInfo, logHighlight, Runner, VM} from 'anka-actions-common'
 
-type ActionParams = {
+export type ActionParams = {
   ghOwner: string
   ghRepo: string
   ghBaseUrl: string

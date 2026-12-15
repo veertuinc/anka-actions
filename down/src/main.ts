@@ -1,6 +1,6 @@
 import * as core from '@actions/core'
 import {parseParams, doAction} from './action'
-import {Runner, timeout, HardTimeoutError, VM} from 'anka-actions-common'
+import {Runner, runWithJobTtl, HardTimeoutError, VM} from 'anka-actions-common'
 ;(async function main(): Promise<void> {
   try {
     const params = await parseParams()
@@ -20,14 +20,9 @@ import {Runner, timeout, HardTimeoutError, VM} from 'anka-actions-common'
       params.httpsAgentSkipCertVerify
     )
 
-    if (params.hardTimeout > 0) {
-      await Promise.race([
-        timeout(params.hardTimeout * 1000, 'job-ttl exceeded'),
-        doAction(runner, vm, params)
-      ])
-    } else {
-      await doAction(runner, vm, params)
-    }
+    await runWithJobTtl(params.hardTimeout, async () =>
+      doAction(runner, vm, params)
+    )
   } catch (error) {
     let message
     if (error instanceof Error) message = error.message

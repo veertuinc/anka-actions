@@ -35,7 +35,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.VM = exports.INSTANCE_STATE_TERMINATED = exports.INSTANCE_STATE_TERMINATING = exports.INSTANCE_STATE_ERROR = exports.INSTANCE_STATE_PULLING = exports.INSTANCE_STATE_STARTED = exports.API_STATUS_OK = void 0;
+exports.VM = exports.vmClientConfig = exports.INSTANCE_STATE_TERMINATED = exports.INSTANCE_STATE_TERMINATING = exports.INSTANCE_STATE_ERROR = exports.INSTANCE_STATE_PULLING = exports.INSTANCE_STATE_STARTED = exports.API_STATUS_OK = void 0;
 const axios = __importStar(require("axios"));
 const https_1 = __importDefault(require("https"));
 const axios_error_1 = require("./axios-error");
@@ -63,39 +63,43 @@ function formatInstanceStartupFailure(instance) {
     const detail = instance.message ? `: ${instance.message}` : '';
     return `VM failed to start: instance entered ${instance.instance_state} state${detail}`.trim();
 }
+function vmClientConfig(baseURL, rootToken, httpsAgentCa, httpsAgentCert, httpsAgentKey, httpsAgentPassphrase, httpsAgentSkipCertVerify) {
+    const config = { baseURL };
+    if (rootToken) {
+        config.auth = {
+            username: '',
+            password: rootToken
+        };
+    }
+    if (httpsAgentCa ||
+        httpsAgentCert ||
+        httpsAgentKey ||
+        httpsAgentPassphrase ||
+        httpsAgentSkipCertVerify) {
+        const agentOpts = {};
+        if (httpsAgentCa) {
+            agentOpts.ca = httpsAgentCa;
+        }
+        if (httpsAgentCert) {
+            agentOpts.cert = httpsAgentCert;
+        }
+        if (httpsAgentKey) {
+            agentOpts.key = httpsAgentKey;
+        }
+        if (httpsAgentPassphrase) {
+            agentOpts.passphrase = httpsAgentPassphrase;
+        }
+        if (httpsAgentSkipCertVerify) {
+            agentOpts.rejectUnauthorized = false;
+        }
+        config.httpsAgent = new https_1.default.Agent(agentOpts);
+    }
+    return config;
+}
+exports.vmClientConfig = vmClientConfig;
 class VM {
     constructor(baseURL, rootToken, httpsAgentCa, httpsAgentCert, httpsAgentKey, httpsAgentPassphrase, httpsAgentSkipCertVerify) {
-        const config = { baseURL };
-        if (rootToken) {
-            config.auth = {
-                username: '',
-                password: rootToken
-            };
-        }
-        if (httpsAgentCa ||
-            httpsAgentCert ||
-            httpsAgentKey ||
-            httpsAgentPassphrase ||
-            httpsAgentSkipCertVerify) {
-            const agentOpts = {};
-            if (httpsAgentCa) {
-                agentOpts.ca = httpsAgentCa;
-            }
-            if (httpsAgentCert) {
-                agentOpts.cert = httpsAgentCert;
-            }
-            if (httpsAgentKey) {
-                agentOpts.key = httpsAgentKey;
-            }
-            if (httpsAgentPassphrase) {
-                agentOpts.passphrase = httpsAgentPassphrase;
-            }
-            if (httpsAgentSkipCertVerify) {
-                agentOpts.rejectUnauthorized = false;
-            }
-            config.httpsAgent = new https_1.default.Agent(agentOpts);
-        }
-        this.client = axios.default.create(config);
+        this.client = axios.default.create(vmClientConfig(baseURL, rootToken, httpsAgentCa, httpsAgentCert, httpsAgentKey, httpsAgentPassphrase, httpsAgentSkipCertVerify));
     }
     start(actionId, repoUrl, runnerToken, templateRunnerDir, body) {
         return __awaiter(this, void 0, void 0, function* () {

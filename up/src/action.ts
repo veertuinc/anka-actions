@@ -70,11 +70,11 @@ export async function doAction(
   const vmConfig: StartVMRequest = {
     count: 1,
     vmid: params.templateId,
-    tag: params.templateTag,
-    vcpu: params.vcpu,
-    vram: params.vram,
-    group_id: params.group_id,
-    node_id: params.node_id,
+    ...(params.templateTag !== undefined ? {tag: params.templateTag} : {}),
+    ...(params.vcpu !== undefined ? {vcpu: params.vcpu} : {}),
+    ...(params.vram !== undefined ? {vram: params.vram} : {}),
+    ...(params.group_id !== undefined ? {group_id: params.group_id} : {}),
+    ...(params.node_id !== undefined ? {node_id: params.node_id} : {}),
     startup_script: Buffer.from(
       `set -exo pipefail; \
       cd ${params.templateRunnerDir}; \

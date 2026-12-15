@@ -9,7 +9,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.timeout = exports.sleep = exports.HardTimeoutError = void 0;
+exports.runWithJobTtl = exports.timeout = exports.sleep = exports.HardTimeoutError = void 0;
 class HardTimeoutError extends Error {
 }
 exports.HardTimeoutError = HardTimeoutError;
@@ -25,3 +25,15 @@ const timeout = (ms, message) => __awaiter(void 0, void 0, void 0, function* () 
     });
 });
 exports.timeout = timeout;
+function runWithJobTtl(hardTimeoutSec, action) {
+    return __awaiter(this, void 0, void 0, function* () {
+        if (hardTimeoutSec > 0) {
+            return Promise.race([
+                (0, exports.timeout)(hardTimeoutSec * 1000, 'job-ttl exceeded'),
+                action()
+            ]);
+        }
+        return action();
+    });
+}
+exports.runWithJobTtl = runWithJobTtl;

@@ -1,9 +1,7 @@
 import * as http from 'http'
+import * as net from 'net'
 import {expect, test} from '@jest/globals'
 import {Runner} from '../src/runner'
-
-const PORT = 4445
-const BASE_URL = `http://127.0.0.1:${PORT}`
 
 interface CapturedRequest {
   method?: string
@@ -11,32 +9,62 @@ interface CapturedRequest {
   authorization?: string | string[]
 }
 
-// Spins up a throwaway HTTP server that always replies with `responseBody`
-// (and optional `statusCode`), captures the incoming request for later
+type ServerResponseSpec =
+  | string
+  | ((
+      requestIndex: number,
+      req: http.IncomingMessage
+    ) => {statusCode?: number; body: string})
+
+// Spins up a throwaway HTTP server that replies with `responseSpec`
+// (and default `statusCode`), captures incoming requests for later
 // assertions, runs `fn` against a Runner pointed at it, and always closes the
 // server afterwards. Assertions are done in `fn` (after the response is sent)
 // so a mismatch never leaves the socket hanging.
 function withServer<T>(
-  responseBody: string,
+  responseSpec: ServerResponseSpec,
   statusCode: number,
-  fn: (runner: Runner, captured: CapturedRequest) => Promise<T>
+  fn: (
+    runner: Runner,
+    captured: CapturedRequest,
+    requests: CapturedRequest[]
+  ) => Promise<T>
 ): Promise<T> {
   const captured: CapturedRequest = {}
+  const requests: CapturedRequest[] = []
   return new Promise<T>((resolve, reject) => {
     const server = http.createServer((req, res) => {
-      captured.method = req.method
-      captured.url = req.url
-      captured.authorization = req.headers.authorization
-      res.statusCode = statusCode
+      const entry: CapturedRequest = {
+        method: req.method,
+        url: req.url,
+        authorization: req.headers.authorization
+      }
+      captured.method = entry.method
+      captured.url = entry.url
+      captured.authorization = entry.authorization
+      const requestIndex = requests.length
+      requests.push(entry)
+
+      const resolved =
+        typeof responseSpec === 'function'
+          ? responseSpec(requestIndex, req)
+          : {statusCode, body: responseSpec}
+      res.statusCode = resolved.statusCode ?? statusCode
       res.setHeader('Content-Type', 'application/json')
       // Disable keep-alive so the client never reuses a pooled socket from a
       // previous (now-closed) server instance on the same port.
       res.setHeader('Connection', 'close')
-      res.end(responseBody)
+      res.end(resolved.body)
     })
-    server.listen(PORT, () => {
-      const runner = new Runner('pat', BASE_URL, 'owner', 'repo')
-      fn(runner, captured)
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address() as net.AddressInfo
+      const runner = new Runner(
+        'pat',
+        `http://127.0.0.1:${address.port}`,
+        'owner',
+        'repo'
+      )
+      fn(runner, captured, requests)
         .then(result => {
           server.close()
           resolve(result)
@@ -115,6 +143,37 @@ test('get runner by name returns null when not found', async () => {
     200,
     async runner =>
       expect(await runner.getRunnerByName('linux_runner')).toBeNull()
+  )
+})
+
+test('get runner by name paginates past page 1', async () => {
+  const firstPageRunners = Array.from({length: 100}, (_, index) => ({
+    id: index + 1,
+    name: `other_runner_${index + 1}`
+  }))
+  const secondPageRunners = [
+    {id: 101, name: 'other_runner_101'},
+    {id: 102, name: 'target_runner'}
+  ]
+
+  await withServer(
+    requestIndex => ({
+      body: JSON.stringify({
+        total_count: 102,
+        runners: requestIndex === 0 ? firstPageRunners : secondPageRunners
+      })
+    }),
+    200,
+    async (runner, _captured, requests) => {
+      expect(await runner.getRunnerByName('target_runner')).toEqual(102)
+      expect(requests).toHaveLength(2)
+      expect(requests[0].url).toEqual(
+        '/repos/owner/repo/actions/runners?per_page=100&page=1'
+      )
+      expect(requests[1].url).toEqual(
+        '/repos/owner/repo/actions/runners?per_page=100&page=2'
+      )
+    }
   )
 })
 

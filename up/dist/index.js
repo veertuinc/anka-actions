@@ -200,7 +200,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.VM = exports.INSTANCE_STATE_TERMINATED = exports.INSTANCE_STATE_TERMINATING = exports.INSTANCE_STATE_ERROR = exports.INSTANCE_STATE_PULLING = exports.INSTANCE_STATE_STARTED = exports.API_STATUS_OK = void 0;
+exports.VM = exports.vmClientConfig = exports.INSTANCE_STATE_TERMINATED = exports.INSTANCE_STATE_TERMINATING = exports.INSTANCE_STATE_ERROR = exports.INSTANCE_STATE_PULLING = exports.INSTANCE_STATE_STARTED = exports.API_STATUS_OK = void 0;
 const axios = __importStar(__nccwpck_require__(2441));
 const https_1 = __importDefault(__nccwpck_require__(5687));
 const axios_error_1 = __nccwpck_require__(3742);
@@ -228,39 +228,43 @@ function formatInstanceStartupFailure(instance) {
     const detail = instance.message ? `: ${instance.message}` : '';
     return `VM failed to start: instance entered ${instance.instance_state} state${detail}`.trim();
 }
+function vmClientConfig(baseURL, rootToken, httpsAgentCa, httpsAgentCert, httpsAgentKey, httpsAgentPassphrase, httpsAgentSkipCertVerify) {
+    const config = { baseURL };
+    if (rootToken) {
+        config.auth = {
+            username: '',
+            password: rootToken
+        };
+    }
+    if (httpsAgentCa ||
+        httpsAgentCert ||
+        httpsAgentKey ||
+        httpsAgentPassphrase ||
+        httpsAgentSkipCertVerify) {
+        const agentOpts = {};
+        if (httpsAgentCa) {
+            agentOpts.ca = httpsAgentCa;
+        }
+        if (httpsAgentCert) {
+            agentOpts.cert = httpsAgentCert;
+        }
+        if (httpsAgentKey) {
+            agentOpts.key = httpsAgentKey;
+        }
+        if (httpsAgentPassphrase) {
+            agentOpts.passphrase = httpsAgentPassphrase;
+        }
+        if (httpsAgentSkipCertVerify) {
+            agentOpts.rejectUnauthorized = false;
+        }
+        config.httpsAgent = new https_1.default.Agent(agentOpts);
+    }
+    return config;
+}
+exports.vmClientConfig = vmClientConfig;
 class VM {
     constructor(baseURL, rootToken, httpsAgentCa, httpsAgentCert, httpsAgentKey, httpsAgentPassphrase, httpsAgentSkipCertVerify) {
-        const config = { baseURL };
-        if (rootToken) {
-            config.auth = {
-                username: '',
-                password: rootToken
-            };
-        }
-        if (httpsAgentCa ||
-            httpsAgentCert ||
-            httpsAgentKey ||
-            httpsAgentPassphrase ||
-            httpsAgentSkipCertVerify) {
-            const agentOpts = {};
-            if (httpsAgentCa) {
-                agentOpts.ca = httpsAgentCa;
-            }
-            if (httpsAgentCert) {
-                agentOpts.cert = httpsAgentCert;
-            }
-            if (httpsAgentKey) {
-                agentOpts.key = httpsAgentKey;
-            }
-            if (httpsAgentPassphrase) {
-                agentOpts.passphrase = httpsAgentPassphrase;
-            }
-            if (httpsAgentSkipCertVerify) {
-                agentOpts.rejectUnauthorized = false;
-            }
-            config.httpsAgent = new https_1.default.Agent(agentOpts);
-        }
-        this.client = axios.default.create(config);
+        this.client = axios.default.create(vmClientConfig(baseURL, rootToken, httpsAgentCa, httpsAgentCert, httpsAgentKey, httpsAgentPassphrase, httpsAgentSkipCertVerify));
     }
     start(actionId, repoUrl, runnerToken, templateRunnerDir, body) {
         return __awaiter(this, void 0, void 0, function* () {
@@ -560,7 +564,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.timeout = exports.sleep = exports.HardTimeoutError = void 0;
+exports.runWithJobTtl = exports.timeout = exports.sleep = exports.HardTimeoutError = void 0;
 class HardTimeoutError extends Error {
 }
 exports.HardTimeoutError = HardTimeoutError;
@@ -576,6 +580,18 @@ const timeout = (ms, message) => __awaiter(void 0, void 0, void 0, function* () 
     });
 });
 exports.timeout = timeout;
+function runWithJobTtl(hardTimeoutSec, action) {
+    return __awaiter(this, void 0, void 0, function* () {
+        if (hardTimeoutSec > 0) {
+            return Promise.race([
+                (0, exports.timeout)(hardTimeoutSec * 1000, 'job-ttl exceeded'),
+                action()
+            ]);
+        }
+        return action();
+    });
+}
+exports.runWithJobTtl = runWithJobTtl;
 
 
 /***/ }),
@@ -37421,24 +37437,12 @@ function doAction(actionId, runner, vm, params) {
     return __awaiter(this, void 0, void 0, function* () {
         const token = yield runner.createToken();
         const registrationUrl = getRunnerRegistrationUrl(params.ghBaseUrl, params.ghOwner, params.ghRepo);
-        const vmConfig = {
-            count: 1,
-            vmid: params.templateId,
-            tag: params.templateTag,
-            vcpu: params.vcpu,
-            vram: params.vram,
-            group_id: params.group_id,
-            node_id: params.node_id,
-            startup_script: Buffer.from(`set -exo pipefail; \
+        const vmConfig = Object.assign(Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({ count: 1, vmid: params.templateId }, (params.templateTag !== undefined ? { tag: params.templateTag } : {})), (params.vcpu !== undefined ? { vcpu: params.vcpu } : {})), (params.vram !== undefined ? { vram: params.vram } : {})), (params.group_id !== undefined ? { group_id: params.group_id } : {})), (params.node_id !== undefined ? { node_id: params.node_id } : {})), { startup_script: Buffer.from(`set -exo pipefail; \
       cd ${params.templateRunnerDir}; \
       ./config.sh --url "${registrationUrl}" --token "${token}" --labels "${actionId}" --runnergroup "Default" --name "${actionId}" --work "_work" --unattended --ephemeral --replace; \
       ./svc.sh install; \
       ./svc.sh start;
-      `, 'binary').toString('base64'),
-            script_monitoring: true,
-            script_fail_handler: 1,
-            external_id: actionId
-        };
+      `, 'binary').toString('base64'), script_monitoring: true, script_fail_handler: 1, external_id: actionId });
         (0, anka_actions_common_1.logInfo)(`[VM] starting new instance with ${(0, anka_actions_common_1.logHighlight)('External ID', actionId)}`);
         const instanceId = yield vm.start(actionId, registrationUrl, token, params.templateRunnerDir, vmConfig);
         core.setOutput('action-id', actionId);
@@ -37605,15 +37609,7 @@ const anka_actions_common_1 = __nccwpck_require__(3547);
             const runner = new anka_actions_common_1.Runner(params.ghPAT, params.ghBaseUrl, params.ghOwner, params.ghRepo);
             (0, anka_actions_common_1.logDebug)(`runner: ${JSON.stringify(runner)}`);
             const vm = new anka_actions_common_1.VM(params.baseUrl, params.rootToken, params.httpsAgentCa, params.httpsAgentCert, params.httpsAgentKey, params.httpsAgentPassphrase, params.httpsAgentSkipCertVerify);
-            if (params.hardTimeout > 0) {
-                yield Promise.race([
-                    (0, anka_actions_common_1.timeout)(params.hardTimeout * 1000, 'job-ttl exceeded'),
-                    (0, action_1.doAction)(actionId, runner, vm, params)
-                ]);
-            }
-            else {
-                yield (0, action_1.doAction)(actionId, runner, vm, params);
-            }
+            yield (0, anka_actions_common_1.runWithJobTtl)(params.hardTimeout, () => __awaiter(this, void 0, void 0, function* () { return (0, action_1.doAction)(actionId, runner, vm, params); }));
         }
         catch (error) {
             let message;

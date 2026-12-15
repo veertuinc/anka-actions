@@ -124,6 +124,59 @@ export interface ListVMResponseSingle {
   body: Instance
 }
 
+export function vmClientConfig(
+  baseURL: string,
+  rootToken?: string,
+  httpsAgentCa?: string,
+  httpsAgentCert?: string,
+  httpsAgentKey?: string,
+  httpsAgentPassphrase?: string,
+  httpsAgentSkipCertVerify?: boolean
+): axios.CreateAxiosDefaults {
+  const config: axios.CreateAxiosDefaults = {baseURL}
+
+  if (rootToken) {
+    config.auth = {
+      username: '',
+      password: rootToken
+    }
+  }
+
+  if (
+    httpsAgentCa ||
+    httpsAgentCert ||
+    httpsAgentKey ||
+    httpsAgentPassphrase ||
+    httpsAgentSkipCertVerify
+  ) {
+    const agentOpts: https.AgentOptions = {}
+
+    if (httpsAgentCa) {
+      agentOpts.ca = httpsAgentCa
+    }
+
+    if (httpsAgentCert) {
+      agentOpts.cert = httpsAgentCert
+    }
+
+    if (httpsAgentKey) {
+      agentOpts.key = httpsAgentKey
+    }
+
+    if (httpsAgentPassphrase) {
+      agentOpts.passphrase = httpsAgentPassphrase
+    }
+
+    if (httpsAgentSkipCertVerify) {
+      agentOpts.rejectUnauthorized = false
+    }
+
+    config.httpsAgent = new https.Agent(agentOpts)
+  }
+
+  return config
+}
+
 export class VM {
   private client: axios.AxiosInstance
 
@@ -136,48 +189,17 @@ export class VM {
     httpsAgentPassphrase?: string,
     httpsAgentSkipCertVerify?: boolean
   ) {
-    const config: axios.CreateAxiosDefaults = {baseURL}
-
-    if (rootToken) {
-      config.auth = {
-        username: '',
-        password: rootToken
-      }
-    }
-
-    if (
-      httpsAgentCa ||
-      httpsAgentCert ||
-      httpsAgentKey ||
-      httpsAgentPassphrase ||
-      httpsAgentSkipCertVerify
-    ) {
-      const agentOpts: https.AgentOptions = {}
-
-      if (httpsAgentCa) {
-        agentOpts.ca = httpsAgentCa
-      }
-
-      if (httpsAgentCert) {
-        agentOpts.cert = httpsAgentCert
-      }
-
-      if (httpsAgentKey) {
-        agentOpts.key = httpsAgentKey
-      }
-
-      if (httpsAgentPassphrase) {
-        agentOpts.passphrase = httpsAgentPassphrase
-      }
-
-      if (httpsAgentSkipCertVerify) {
-        agentOpts.rejectUnauthorized = false
-      }
-
-      config.httpsAgent = new https.Agent(agentOpts)
-    }
-
-    this.client = axios.default.create(config)
+    this.client = axios.default.create(
+      vmClientConfig(
+        baseURL,
+        rootToken,
+        httpsAgentCa,
+        httpsAgentCert,
+        httpsAgentKey,
+        httpsAgentPassphrase,
+        httpsAgentSkipCertVerify
+      )
+    )
   }
 
   async start(

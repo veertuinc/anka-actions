@@ -1,3 +1,4 @@
+import * as axios from 'axios';
 export declare const API_STATUS_OK = "OK";
 export declare const INSTANCE_STATE_STARTED = "Started";
 export declare const INSTANCE_STATE_PULLING = "Pulling";
@@ -90,6 +91,7 @@ export interface ListVMResponseSingle {
     message: string;
     body: Instance;
 }
+export declare function vmClientConfig(baseURL: string, rootToken?: string, httpsAgentCa?: string, httpsAgentCert?: string, httpsAgentKey?: string, httpsAgentPassphrase?: string, httpsAgentSkipCertVerify?: boolean): axios.CreateAxiosDefaults;
 export declare class VM {
     private client;
     constructor(baseURL: string, rootToken?: string, httpsAgentCa?: string, httpsAgentCert?: string, httpsAgentKey?: string, httpsAgentPassphrase?: string, httpsAgentSkipCertVerify?: boolean);

@@ -3,7 +3,7 @@ import crypto from 'crypto'
 import {parseParams, doAction} from './action'
 import {
   Runner,
-  timeout,
+  runWithJobTtl,
   HardTimeoutError,
   VM,
   logDebug
@@ -28,14 +28,9 @@ import {
       params.httpsAgentPassphrase,
       params.httpsAgentSkipCertVerify
     )
-    if (params.hardTimeout > 0) {
-      await Promise.race([
-        timeout(params.hardTimeout * 1000, 'job-ttl exceeded'),
-        doAction(actionId, runner, vm, params)
-      ])
-    } else {
-      await doAction(actionId, runner, vm, params)
-    }
+    await runWithJobTtl(params.hardTimeout, async () =>
+      doAction(actionId, runner, vm, params)
+    )
   } catch (error) {
     let message
     if (error instanceof Error) message = error.message
